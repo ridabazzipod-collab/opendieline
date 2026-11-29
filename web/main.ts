@@ -12,6 +12,7 @@ import {
   layoutFromPixels,
   toSvg,
   SIZE_MODES,
+  mailerSizes,
   type BoxParameters,
   type Dieline,
   type PixelLayout,
@@ -936,9 +937,41 @@ select.addEventListener("change", () => {
   foldInput.value = "0";
   play(72);
 });
+/** When the box size changes, every part follows it: hand-typed flap sizes go back to automatic. */
+const SIZE_FIELDS = ["length", "width", "depth", "thickness", "sizeMode"];
 el("controls").addEventListener("input", (event) => {
-  if (event.target !== select) update();
+  if (event.target === select) return;
+  if (SIZE_FIELDS.includes((event.target as HTMLElement).id)) {
+    for (const option of template.options ?? []) {
+      if (option.type !== "number") continue;
+      delete optionValues[`${template.id}.${option.key}`];
+      const box = document.getElementById(`opt-${option.key}`) as HTMLInputElement | null;
+      if (box) box.value = "";
+    }
+  }
+  update();
+  showAutoSizes();
 });
+
+/** Shows the sizes worked out for each flap while its box is empty. */
+function showAutoSizes(): void {
+  if (template.id !== "mailer" || !current) return;
+  try {
+    const sizes = mailerSizes(parameters());
+    const values: Record<string, number> = {
+      innerFlap: sizes.innerFlap,
+      lidFlap: sizes.lidFlap,
+      frontFlap: sizes.frontFlap,
+      cornerFlap: sizes.cornerFlap,
+    };
+    for (const [key, value] of Object.entries(values)) {
+      const box = document.getElementById(`opt-${key}`) as HTMLInputElement | null;
+      if (box) box.placeholder = `auto · ${Math.round(value * 10) / 10}`;
+    }
+  } catch {
+    /* the error message is already shown by update() */
+  }
+}
 el("controls").addEventListener("submit", (event) => event.preventDefault());
 foldInput.addEventListener("input", () => {
   cancelAnimationFrame(animation);
@@ -1052,6 +1085,7 @@ new ResizeObserver(() => {
 new ResizeObserver(renderMockup).observe(mockCanvas);
 
 input("bleed").value = "3";
+setTimeout(showAutoSizes, 0);
 input("gsm").value = "350";
 fillDefaults();
 update();

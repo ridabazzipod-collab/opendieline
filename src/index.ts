@@ -51,3 +51,5 @@ export function generate(templateOrId: string | Template, parameters: BoxParamet
   const verification = template.verify ? template.verify(dieline) : verifyFold(dieline);
   return { dieline, verification };
 }
+
+export { mailerSizes } from "./templates/mailer.js";

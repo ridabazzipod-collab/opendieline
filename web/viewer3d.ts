@@ -70,6 +70,7 @@ export class PackViewer {
   private open = 0;
   private shadows = true;
   private needsRender = true;
+  private touched = false;
   private running = true;
   private radius = 3;
   private center = new THREE.Vector3();
@@ -110,6 +111,7 @@ export class PackViewer {
     this.controls.screenSpacePanning = true;
     this.controls.maxPolarAngle = Math.PI; // allow looking from underneath
     this.controls.addEventListener("change", () => (this.needsRender = true));
+    this.controls.addEventListener("start", () => (this.touched = true));
 
     new ResizeObserver(() => this.resize()).observe(canvas);
     const loop = (): void => {
@@ -138,6 +140,8 @@ export class PackViewer {
     this.renderer.setSize(w, h, false);
     this.camera.aspect = w / h;
     this.camera.updateProjectionMatrix();
+    // Until the user moves the camera, keep the pack framed as the pane changes shape.
+    if (this.model && !this.touched) this.view("three-quarter", false);
     this.needsRender = true;
   }
 
@@ -159,6 +163,7 @@ export class PackViewer {
     this.resize();
     this.rebuild();
     if (first) {
+      this.touched = false;
       this.view("three-quarter", false);
     }
   }
