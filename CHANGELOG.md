@@ -1,5 +1,22 @@
 # Changelog
 
+## 0.4.0
+
+- New mailer box: a roll-over hinged lid (FEFCO 0427 style) with double side walls, corner
+  flaps, a front tuck, lid side flaps and locking tabs that go through slots in the base.
+  It works for any size, in inside, outside or crease-to-crease measures, and has optional
+  inner flap, lid flap, front flap and corner flap sizes, one or two locking tabs, and a thumb
+  notch or finger slot. The fold check also proves every locking tab sits in its slot.
+- The mockup studio and the folded view are now real 3D (three.js): the board has
+  thickness, you can orbit, zoom and pan, jump to front, back, left, right, top, bottom and
+  three-quarter views, open and close the lid, run a turntable, switch shadows, and save a
+  1500, 2500 or 4000 px PNG with a transparent or white background. Browsers without WebGL
+  keep the flat renderer.
+- The flat blank shows size arrows and a bleed, cut and crease legend.
+- `foldPanels` accepts a function so panels can fold by different amounts; panels can be
+  marked `through`; `stackLayers` works out which layer of board each flap sits on; templates
+  can declare `options`, a `lid` and `dimensions`; `generate` records the board thickness.
+
 ## 0.3.1
 
 - Pictures whose dust flaps sit inside narrow side panels, and glue flaps with slanted

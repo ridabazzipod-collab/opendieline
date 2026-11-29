@@ -17,7 +17,40 @@ export interface BoxParameters {
   corner?: number;
   /** Pouch: add a hang hole in the top seal. */
   hangHole?: boolean;
+  /** What `length`, `width` and `depth` measure. Defaults to the inside of the box. */
+  sizeMode?: SizeMode;
+  /** Template-specific settings, by `OptionSpec.key`. A missing number means "work it out". */
+  options?: Readonly<Record<string, number | string>>;
 }
+
+/** Inside sizes, outside sizes, or the crease-to-crease sizes a die maker works from. */
+export type SizeMode = "inside" | "outside" | "manufacture";
+
+export const SIZE_MODES: readonly { value: SizeMode; label: string }[] = [
+  { value: "manufacture", label: "Crease to crease (manufacture)" },
+  { value: "inside", label: "Inside of the box" },
+  { value: "outside", label: "Outside of the box" },
+];
+
+/** A setting a template offers beyond the basic sizes. The playground builds its form from these. */
+export type OptionSpec =
+  | {
+      key: string;
+      label: string;
+      type: "number";
+      min: number;
+      step: number;
+      /** Shown when the box is empty, which means "work it out from the box size". */
+      hint: string;
+    }
+  | {
+      key: string;
+      label: string;
+      type: "select";
+      choices: readonly { value: string; label: string }[];
+      default: string;
+      hint: string;
+    };
 
 export type TemplateKind = "carton" | "pouch";
 
@@ -43,9 +76,22 @@ export interface Template {
   /** The panel shown to customers, and how far to turn a front image to read upright on it. */
   frontPanel: string;
   frontRotation: 0 | 90 | 180 | 270;
+  /** Settings beyond the basic sizes. */
+  options?: readonly OptionSpec[];
+  /** For boxes with a hinged lid: the panel that swings, and how far it turns from closed to fully open. */
+  lid?: { panel: string; openDegrees: number };
+  /** Draws size arrows on the blank for the playground. */
+  dimensions?(dieline: Dieline, parameters: BoxParameters): Dimension[];
   build(parameters: BoxParameters): DielineSpec;
   /** Checks for templates that do not fold into a box, such as pouches. */
   verify?(dieline: Dieline): FoldVerification;
+}
+
+/** One size arrow on the flat blank. */
+export interface Dimension {
+  from: Vec2;
+  to: Vec2;
+  label: string;
 }
 
 export interface BoxDimensions extends BoxParameters {
@@ -75,7 +121,9 @@ export function resolveDimensions(p: BoxParameters, minimumMm: number): BoxDimen
     );
   }
   const t = p.thickness;
-  return { ...p, a: p.length + t, b: p.width + t, d: p.depth + t };
+  // Crease-to-crease sizes: an inside size plus one board thickness, an outside size minus one.
+  const shift = p.sizeMode === "manufacture" ? 0 : p.sizeMode === "outside" ? -t : t;
+  return { ...p, a: p.length + shift, b: p.width + shift, d: p.depth + shift };
 }
 
 /** A tapered flap on a horizontal edge. `direction` is -1 for up, +1 for down. */

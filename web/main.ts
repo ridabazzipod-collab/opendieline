@@ -11,12 +11,14 @@ import {
   toPdf,
   layoutFromPixels,
   toSvg,
+  SIZE_MODES,
   type BoxParameters,
   type Dieline,
   type PixelLayout,
   type Template,
 } from "../src/index.js";
 import { fitUpload, frontArt, renderBox, renderPouch, sampleArt, type Art } from "./mockup.js";
+import { PackViewer, webglSupported, type ViewName } from "./viewer3d.js";
 
 interface Downloads {
   save(request: { filename: string; data: string | Blob | Uint8Array }): Promise<{ status: string }>;
@@ -75,6 +77,143 @@ function templateFor(id: string): Template {
 }
 
 for (const option of templates) select.add(new Option(option.name, option.id));
+select.value = "mailer";
+
+/* ---------- 3D viewers ---------- */
+const gl = webglSupported();
+const foldCanvas = el<HTMLCanvasElement>("view3d");
+const mock3d = el<HTMLCanvasElement>("mockup3d");
+let foldViewer: PackViewer | null = null;
+let mockViewer: PackViewer | null = null;
+let viewerTemplate = "";
+
+function use3d(): boolean {
+  return gl && template.kind === "carton" && template.id !== CUSTOM_ID;
+}
+
+function viewerModel(): { dieline: Dieline; template: Template; art: Art; inside: "kraft" | "white"; finish: "gloss" | "matte" } {
+  return {
+    dieline: current!,
+    template,
+    art: art(),
+    inside: el<HTMLSelectElement>("inside").value === "kraft" ? "kraft" : "white",
+    finish: finish(),
+  };
+}
+
+/** Sends the current box, picture and finish to the 3D views. The camera stays put unless the box type changed. */
+function syncViewers(): void {
+  const on = use3d();
+  canvas.hidden = on;
+  foldCanvas.hidden = !on;
+  mockCanvas.hidden = on;
+  mock3d.hidden = !on;
+  el("viewbar").hidden = !on;
+  el("lidBox").hidden = !(on && template.lid);
+  if (!on || !current) return;
+  foldViewer ??= new PackViewer(foldCanvas);
+  mockViewer ??= new PackViewer(mock3d);
+  const keep = viewerTemplate === template.id;
+  viewerTemplate = template.id;
+  const model = viewerModel();
+  mockViewer.setModel(model, keep);
+  foldViewer.setModel(model, keep);
+  mockViewer.setLidOpen(Number(input("lidOpen").value) / 100);
+  foldViewer.setLidOpen(0);
+  foldViewer.setFold(Number(foldInput.value) / 100);
+}
+
+/* ---------- Template options ---------- */
+const optionValues: Record<string, string> = {};
+
+function buildOptions(): void {
+  const host = el("optionFields");
+  host.replaceChildren();
+  const options = template.options ?? [];
+  host.hidden = options.length === 0;
+  for (const option of options) {
+    const field = document.createElement("div");
+    field.className = "field";
+    const label = document.createElement("label");
+    label.textContent = option.type === "number" ? `${option.label} mm` : option.label;
+    label.htmlFor = `opt-${option.key}`;
+    let control: HTMLInputElement | HTMLSelectElement;
+    if (option.type === "number") {
+      const box = document.createElement("input");
+      box.type = "number";
+      box.min = String(option.min);
+      box.step = String(option.step);
+      box.placeholder = `auto · ${option.hint}`;
+      box.value = optionValues[`${template.id}.${option.key}`] ?? "";
+      control = box;
+    } else {
+      const choice = document.createElement("select");
+      for (const item of option.choices) choice.add(new Option(item.label, item.value));
+      choice.value = optionValues[`${template.id}.${option.key}`] ?? option.default;
+      control = choice;
+      field.title = option.hint;
+    }
+    control.id = `opt-${option.key}`;
+    control.dataset.option = option.key;
+    control.addEventListener("input", () => (optionValues[`${template.id}.${option.key}`] = control.value));
+    field.append(label, control);
+    host.append(field);
+  }
+  const modes = el<HTMLSelectElement>("sizeMode");
+  if (modes.options.length === 0) for (const mode of SIZE_MODES) modes.add(new Option(mode.label, mode.value));
+  modes.value = template.defaults.sizeMode ?? "inside";
+  el("sizeModeField").hidden = template.id !== "mailer";
+}
+
+function optionParameters(): Pick<BoxParameters, "sizeMode" | "options"> {
+  const options: Record<string, number | string> = {};
+  for (const option of template.options ?? []) {
+    const raw = (document.getElementById(`opt-${option.key}`) as HTMLInputElement | HTMLSelectElement | null)?.value ?? "";
+    if (raw === "") continue;
+    options[option.key] = option.type === "number" ? Number(raw) : raw;
+  }
+  const mode = el<HTMLSelectElement>("sizeMode").value;
+  return {
+    ...(template.options && template.id === "mailer" ? { sizeMode: mode as BoxParameters["sizeMode"] } : {}),
+    ...(Object.keys(options).length ? { options } : {}),
+  };
+}
+
+/** Draws size arrows and their numbers on the flat blank, like a die maker's drawing. */
+function annotate(svg: SVGSVGElement, dieline: Dieline): void {
+  const dims = template.dimensions?.(dieline, parameters());
+  if (!dims?.length) return;
+  const view = svg.viewBox.baseVal;
+  const unit = Math.max(view.width, view.height) / 700;
+  const ns = "http://www.w3.org/2000/svg";
+  const layer = document.createElementNS(ns, "g");
+  layer.setAttribute("id", "dimensions");
+  layer.setAttribute("stroke", "#0e3a32");
+  layer.setAttribute("fill", "#0e3a32");
+  layer.setAttribute("font-family", "monospace");
+  for (const { from, to, label } of dims) {
+    const line = document.createElementNS(ns, "line");
+    line.setAttribute("x1", String(from[0]));
+    line.setAttribute("y1", String(from[1]));
+    line.setAttribute("x2", String(to[0]));
+    line.setAttribute("y2", String(to[1]));
+    line.setAttribute("stroke-width", String(unit * 1.1));
+    line.setAttribute("marker-start", "url(#arrow)");
+    line.setAttribute("marker-end", "url(#arrow)");
+    const text = document.createElementNS(ns, "text");
+    text.setAttribute("x", String((from[0] + to[0]) / 2));
+    text.setAttribute("y", String((from[1] + to[1]) / 2 - unit * 3));
+    text.setAttribute("font-size", String(unit * 13));
+    text.setAttribute("text-anchor", "middle");
+    text.setAttribute("stroke", "none");
+    text.setAttribute("paint-order", "stroke");
+    text.textContent = label;
+    layer.append(line, text);
+  }
+  const defs = document.createElementNS(ns, "defs");
+  defs.innerHTML = `<marker id="arrow" viewBox="0 0 10 10" refX="5" refY="5" markerWidth="${unit * 7}" markerHeight="${unit * 7}" markerUnits="userSpaceOnUse" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" fill="#0e3a32" stroke="none"/></marker>`;
+  svg.append(defs, layer);
+}
 
 function fillDefaults(): void {
   template = templateFor(select.value);
@@ -87,6 +226,7 @@ function fillDefaults(): void {
   el("depthField").hidden = template.id === CUSTOM_ID;
   el("guides").hidden = !(custom && template.id === CUSTOM_ID);
 
+  buildOptions();
   const pouch = template.kind === "pouch";
   el("pouchFields").hidden = !pouch;
   el("thicknessField").hidden = pouch || template.id === CUSTOM_ID;
@@ -124,6 +264,7 @@ function parameters(): BoxParameters {
     width: template.labels.width === null ? template.defaults.width : numberInput("width"),
     depth: numberInput("depth"),
     thickness: template.kind === "pouch" ? template.defaults.thickness : numberInput("thickness"),
+    ...optionParameters(),
   };
   if (template.kind !== "pouch") return base;
   return {
@@ -152,6 +293,7 @@ function update(): void {
     const svg = el("flat").querySelector("svg")!;
     svg.removeAttribute("width");
     svg.removeAttribute("height");
+    annotate(svg as unknown as SVGSVGElement, dieline);
 
     el("checks").replaceChildren(
       ...verification.checks.map((check) => {
@@ -191,6 +333,7 @@ function update(): void {
     );
     draw();
     renderMockup();
+    syncViewers();
   } catch (caught) {
     if (!(caught instanceof DielineError)) throw caught;
     error.textContent = caught.message;
@@ -310,11 +453,13 @@ function draw(): void {
 function setFold(value: number): void {
   foldInput.value = String(value);
   el("foldValue").textContent = `${Math.round(value)}%`;
+  if (use3d()) foldViewer?.setFold(value / 100);
   draw();
 }
 
 function play(to: number): void {
   cancelAnimationFrame(animation);
+  if (to === 72 && use3d()) to = 100;
   if (reducedMotion || template.kind === "pouch") {
     setFold(to);
     return;
@@ -439,7 +584,7 @@ function paint(ctx: CanvasRenderingContext2D, width: number, height: number): vo
 }
 
 function renderMockup(): void {
-  if (!current) return;
+  if (!current || use3d()) return;
   const [width, height, ctx] = sizeCanvas(mockCanvas);
   paint(ctx, width, height);
 }
@@ -494,7 +639,7 @@ async function loadDesign(file: File): Promise<void> {
     const own = template.id === CUSTOM_ID;
     const fit = !own && current ? fitUpload(upload.source, upload.width, upload.height, current, bleed()) : null;
     // A picture that fits the chosen dieline is used as it is. Anything else is read as its own carton.
-    if (own || (fit && fit.mismatch > 0.03)) {
+    if (own || (template.id !== "mailer" && fit && fit.mismatch > 0.03)) {
       if (readPicture(upload)) return;
       status.classList.add("warn");
       status.textContent = fit
@@ -505,6 +650,7 @@ async function loadDesign(file: File): Promise<void> {
   }
   draw();
   renderMockup();
+  syncViewers();
 }
 
 /** Reads the carton in a picture and switches to a template made from it. */
@@ -737,6 +883,20 @@ async function saveMockup(): Promise<void> {
   if (!current) return;
   const note = el("mockNote");
   const size = Number(el<HTMLSelectElement>("size").value) || 2500;
+  if (use3d() && mockViewer) {
+    const shot = await mockViewer.snapshot(size, studio.background);
+    if (!shot) {
+      note.textContent = "The image was too large for this browser. Choose a smaller size.";
+      return;
+    }
+    const name = `${template.id}-mockup-${studio.background === "white" ? "white" : "transparent"}.png`;
+    try {
+      if (await saveFile(name, shot, "image/png")) note.textContent = `Saved ${name}.`;
+    } catch {
+      note.textContent = `Could not save ${name}.`;
+    }
+    return;
+  }
   const layer = document.createElement("canvas");
   layer.width = size;
   layer.height = size;
@@ -827,6 +987,7 @@ const studioButton = (id: string, action: () => void): void => {
     syncStudio();
     draw();
     renderMockup();
+    syncViewers();
   });
 };
 studioButton("modeFull", () => (studio.mode = "full"));
@@ -840,6 +1001,21 @@ for (const id of ["fill", "inside", "finish"]) {
   el(id).addEventListener("input", () => {
     draw();
     renderMockup();
+    syncViewers();
+  });
+}
+document.querySelectorAll<HTMLButtonElement>("[data-view]").forEach((button) => {
+  button.addEventListener("click", () => mockViewer?.view(button.dataset.view as ViewName));
+});
+input("lidOpen").addEventListener("input", () => mockViewer?.setLidOpen(Number(input("lidOpen").value) / 100));
+for (const [id, apply] of [
+  ["spin", (on: boolean) => mockViewer?.setTurntable(on)],
+  ["shadow", (on: boolean) => mockViewer?.setShadows(on)],
+] as const) {
+  el(id).addEventListener("click", () => {
+    const on = el(id).getAttribute("aria-pressed") !== "true";
+    el(id).setAttribute("aria-pressed", String(on));
+    apply(on);
   });
 }
 input("artFile").addEventListener("change", () => {
@@ -885,6 +1061,7 @@ void document.fonts?.ready.then(() => {
   artCache = null;
   draw();
   renderMockup();
+  syncViewers();
 });
 
 // Inside Claude, saves go through the viewer. That route has no DXF type, so DXF is only offered on the open web.

@@ -3,10 +3,12 @@ import type { Template } from "./common.js";
 import { standUpPouch, zipPouch } from "./pouch.js";
 import { regularSlottedCarton } from "./rsc.js";
 import { sleeve } from "./sleeve.js";
-import { mailer, tray } from "./tray.js";
+import { mailer } from "./mailer.js";
+import { tray } from "./tray.js";
 import { reverseTuckEnd, straightTuckEnd } from "./tuck.js";
 
-export type { BoxParameters, FieldLabels, Template, TemplateKind } from "./common.js";
+export { SIZE_MODES } from "./common.js";
+export type { BoxParameters, Dimension, FieldLabels, OptionSpec, SizeMode, Template, TemplateKind } from "./common.js";
 export { resolvePouch, verifyPouch } from "./pouch.js";
 
 export const templates: readonly Template[] = [

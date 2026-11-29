@@ -27,7 +27,7 @@ print shops, and packaging apps. It runs in Node.js and in the browser.
 | Straight tuck end | `straight-tuck-end` | Carton |
 | Sleeve | `sleeve` | Carton |
 | Open tray | `tray` | Carton |
-| Mailer box | `mailer` | Carton |
+| Mailer box (roll-over lid, locking tabs, any size) | `mailer` | Carton |
 | Regular slotted carton | `regular-slotted-carton` | Carton |
 | Flat zip pouch | `zip-pouch` | Pouch |
 | Stand-up zip pouch | `stand-up-pouch` | Pouch |

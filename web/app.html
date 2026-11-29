@@ -85,6 +85,20 @@ input[type="color"] { width: 100%; height: 38px; padding: 2px; border: 1px solid
 #view { width: 100%; height: calc(100% - 44px); display: block; touch-action: none; cursor: grab; }
 #view.full { height: 100%; cursor: default; }
 #view:active { cursor: grabbing; }
+#view3d { width: 100%; height: calc(100% - 44px); display: block; touch-action: none; cursor: grab; }
+#view3d:active { cursor: grabbing; }
+#mockup3d { width: 100%; height: 100%; display: block; touch-action: none; cursor: grab; }
+#mockup3d:active { cursor: grabbing; }
+.viewbar { position: absolute; left: 12px; right: 12px; bottom: 12px; display: flex; flex-wrap: wrap; align-items: center; gap: 6px; justify-content: center; pointer-events: none; }
+.viewbar > * { pointer-events: auto; }
+.viewbar .segmented { background: rgba(255,255,255,0.92); }
+.viewbar .segmented button { padding: 6px 9px; font-size: 13px; }
+.viewbar .lidbox { display: flex; align-items: center; gap: 8px; background: rgba(255,255,255,0.92); border: 1px solid var(--line); border-radius: 5px; padding: 6px 10px; font-size: 13px; }
+.viewbar .lidbox input { width: 130px; accent-color: var(--crease); }
+.viewbar .toggle { background: rgba(255,255,255,0.92); padding: 6px 10px; font-size: 13px; }
+.viewbar .toggle[aria-pressed="true"] { background: var(--ink); color: var(--surface); }
+.legend { position: absolute; left: 14px; bottom: 8px; display: flex; gap: 12px; flex-wrap: wrap; font: 400 11px/1 var(--mono); color: var(--mat-ink); padding-top: 6px; }
+.legend i { display: inline-block; width: 14px; height: 0; border-top: 2px solid; vertical-align: middle; margin-right: 4px; }
 #view.full:active { cursor: default; }
 .foldbar { display: flex; align-items: center; gap: 10px; height: 44px; }
 .foldbar input { flex: 1; min-width: 0; accent-color: #f3a6cd; }
@@ -139,7 +153,7 @@ dd { margin: 0; font: 400 16px/1.3 var(--mono); font-variant-numeric: tabular-nu
 #mockup.turnable { cursor: grab; }
 #mockup.turnable:active { cursor: grabbing; }
 .chip { position: absolute; top: 12px; left: 12px; font: 600 12px/1 var(--mono); background: var(--ink); color: var(--surface); padding: 6px 8px; border-radius: 3px; }
-.stage-tip { position: absolute; bottom: 12px; right: 12px; font: 400 12px/1 var(--mono); color: #58665f; background: rgba(255,255,255,0.85); padding: 6px 8px; border-radius: 3px; }
+.stage-tip { position: absolute; top: 12px; right: 12px; font: 400 12px/1 var(--mono); color: #58665f; background: rgba(255,255,255,0.85); padding: 6px 8px; border-radius: 3px; }
 #guideView { width: 100%; height: auto; display: block; border: 1px solid var(--line); border-radius: 4px; }
 #guideControls { display: grid; gap: 6px; }
 .guide-row { display: grid; grid-template-columns: 104px minmax(0, 1fr); gap: 8px; align-items: center; font-size: 12px; text-transform: none; letter-spacing: 0; font-weight: 400; color: var(--muted); }
@@ -174,7 +188,9 @@ footer { color: var(--muted); font-size: 13px; }
         <div class="field" id="widthField"><label for="width" id="widthLabel">Width mm</label><input id="width" type="number" min="1" step="1" inputmode="decimal"></div>
         <div class="field" id="depthField"><label for="depth" id="depthLabel">Depth mm</label><input id="depth" type="number" min="1" step="1" inputmode="decimal"></div>
         <div class="field" id="thicknessField"><label for="thickness">Board mm</label><input id="thickness" type="number" min="0" step="0.1" inputmode="decimal"></div>
+        <div class="field" id="sizeModeField" style="grid-column:1/-1" hidden><label for="sizeMode">Sizes are</label><select id="sizeMode"></select></div>
       </div>
+      <div class="grid2" id="optionFields" hidden></div>
       <div class="grid2" id="pouchFields" hidden>
         <div class="field"><label for="seal">Side seal mm</label><input id="seal" type="number" min="3" step="1" inputmode="decimal"></div>
         <div class="field"><label for="zipper">Zipper from top mm</label><input id="zipper" type="number" min="10" step="1" inputmode="decimal"></div>
@@ -199,10 +215,12 @@ footer { color: var(--muted); font-size: 13px; }
       <div class="pane">
         <span class="tag" id="flatTag">FLAT BLANK · cut solid, crease dashed</span>
         <div id="flat"></div>
+        <div class="legend" id="legend"><span><i style="border-color:#8fd3ac"></i>Bleed</span><span><i style="border-color:#e6007e"></i>Cut</span><span><i style="border-color:#0091d5;border-top-style:dashed"></i>Crease</span></div>
       </div>
       <div class="pane">
         <span class="tag" id="viewTag">FOLDED · drag to turn</span>
         <canvas id="view" aria-label="3D view of the pack"></canvas>
+        <canvas id="view3d" aria-label="3D view of the folded pack" hidden></canvas>
         <div class="foldbar" id="foldbar">
           <button type="button" id="play">Fold</button>
           <input id="fold" type="range" min="0" max="100" value="72" aria-label="Fold amount">
@@ -279,8 +297,23 @@ footer { color: var(--muted); font-size: 13px; }
     </div>
     <div class="stage clear" id="stage">
       <canvas id="mockup" aria-label="Mockup of the pack with your design"></canvas>
+      <canvas id="mockup3d" aria-label="3D mockup of the pack with your design" hidden></canvas>
+      <div class="viewbar" id="viewbar" hidden>
+        <div class="segmented" role="group" aria-label="View">
+          <button type="button" data-view="three-quarter">3/4</button>
+          <button type="button" data-view="front">Front</button>
+          <button type="button" data-view="back">Back</button>
+          <button type="button" data-view="left">Left</button>
+          <button type="button" data-view="right">Right</button>
+          <button type="button" data-view="top">Top</button>
+          <button type="button" data-view="bottom">Bottom</button>
+        </div>
+        <label class="lidbox" id="lidBox">Lid <input id="lidOpen" type="range" min="0" max="100" value="0" aria-label="Open or close the lid"></label>
+        <button type="button" class="toggle" id="spin" aria-pressed="false">Turntable</button>
+        <button type="button" class="toggle" id="shadow" aria-pressed="true">Shadow</button>
+      </div>
       <span class="chip" id="sampleChip">Sample design</span>
-      <span class="stage-tip" id="stageTip">Drag to turn</span>
+      <span class="stage-tip" id="stageTip">Drag to turn · scroll to zoom · right-drag to move</span>
     </div>
   </section>
   <footer>All sizes are in millimetres. Check seals and zipper positions with your printer, and test a sample before a production run.</footer>

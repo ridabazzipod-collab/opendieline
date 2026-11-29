@@ -1,5 +1,5 @@
 import type { Vec2 } from "./geometry.js";
-import type { Dieline, Hinge } from "./model.js";
+import type { Dieline, Hinge, Panel } from "./model.js";
 
 export type Vec3 = readonly [x: number, y: number, z: number];
 
@@ -68,8 +68,12 @@ export interface FoldedPanel {
   points: readonly Vec3[];
 }
 
-/** Folds the blank in 3D. `progress` runs from 0 (flat) to 1 (fully folded). */
-export function foldPanels(dieline: Dieline, progress = 1): FoldedPanel[] {
+/**
+ * Folds the blank in 3D. `progress` runs from 0 (flat) to 1 (fully folded). Pass a function
+ * to fold some panels more than others, for example to hold a lid open.
+ */
+export function foldPanels(dieline: Dieline, progress: number | ((panel: Panel) => number) = 1): FoldedPanel[] {
+  const progressOf = typeof progress === "number" ? () => progress : progress;
   const byId = new Map(dieline.panels.map((panel) => [panel.id, panel]));
   const transforms = new Map<string, Transform>();
 
@@ -77,7 +81,7 @@ export function foldPanels(dieline: Dieline, progress = 1): FoldedPanel[] {
     const known = transforms.get(id);
     if (known) return known;
     const panel = byId.get(id)!;
-    const local = panel.hinge ? hingeRotation(panel.hinge, progress) : IDENTITY;
+    const local = panel.hinge ? hingeRotation(panel.hinge, progressOf(panel)) : IDENTITY;
     const transform =
       panel.parent === undefined ? local : multiply(transformFor(panel.parent), local);
     transforms.set(id, transform);
@@ -151,7 +155,9 @@ export function verifyFold(dieline: Dieline): FoldVerification {
   }
   const expectedClosed = 6 - dieline.openFaces;
 
+  const through = new Set(dieline.panels.filter((panel) => panel.through).map((panel) => panel.id));
   const escaped = folded
+    .filter((panel) => !through.has(panel.id))
     .filter((panel) =>
       panel.points.some((point) =>
         point.some(

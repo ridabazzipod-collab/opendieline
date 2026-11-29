@@ -17,6 +17,8 @@ export interface PanelSpec {
   parent?: string;
   /** Fold angle in degrees, measured away from the printed side. Defaults to 90. */
   foldAngle?: number;
+  /** A locking tab that goes through a slot, so it may leave the box. Checked against the slots instead. */
+  through?: boolean;
 }
 
 export type GuideKind = "seal" | "zipper";
@@ -89,6 +91,8 @@ export interface Dieline {
   innerCuts: readonly (readonly Vec2[])[];
   guides: readonly Guide[];
   pouch?: PouchInfo;
+  /** Board thickness in mm, set by `generate`. Used to draw edges and stack layers. */
+  thickness?: number;
 }
 
 export type DielineErrorCode =

@@ -27,7 +27,9 @@ export { getTemplate, resolvePouch, templates, verifyPouch } from "./templates/i
 export { buildCustomCarton, customCartonTemplate, idealise, layoutFromPixels } from "./templates/custom.js";
 export type { CartonLayout, PixelLayout } from "./templates/custom.js";
 export { findCarton } from "./carton-detect.js";
-export type { BoxParameters, FieldLabels, Template, TemplateKind } from "./templates/index.js";
+export { SIZE_MODES } from "./templates/index.js";
+export type { BoxParameters, Dimension, FieldLabels, OptionSpec, SizeMode, Template, TemplateKind } from "./templates/index.js";
+export { stackLayers } from "./stack.js";
 export { toDxf } from "./export/dxf.js";
 export { toPdf } from "./export/pdf.js";
 export type { PdfOptions } from "./export/pdf.js";
@@ -45,7 +47,7 @@ export interface GeneratedDieline {
  */
 export function generate(templateOrId: string | Template, parameters: BoxParameters): GeneratedDieline {
   const template = typeof templateOrId === "string" ? getTemplate(templateOrId) : templateOrId;
-  const dieline = compile(template.build(parameters));
+  const dieline = { ...compile(template.build(parameters)), thickness: parameters.thickness };
   const verification = template.verify ? template.verify(dieline) : verifyFold(dieline);
   return { dieline, verification };
 }
